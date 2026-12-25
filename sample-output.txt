@@ -1,0 +1,21 @@
+headeraudit 1.0.0 - https://servix-rouge.vercel.app (HTTP 200)
+TLS TLSv1.3  cipher TLS_AES_128_GCM_SHA256
+certificate valid until Jan 29 11:46:09 2027 GMT
+
+CHECK                    RESULT DETAIL
+HTTPS                    PASS   served over TLS
+HSTS                     PASS   max-age=63072000, includeSubDomains
+CSP                      WARN   present but allows unsafe-inline, unsafe-eval
+X-Content-Type-Options   PASS   nosniff
+Clickjacking             PASS   X-Frame-Options: deny
+Referrer-Policy          PASS   strict-origin-when-cross-origin
+Permissions-Policy       PASS   present
+Server header            PASS   Vercel
+X-Powered-By             PASS   not set
+TLS version              PASS   TLSv1.3
+Certificate              PASS   valid for 35 more days
+Redirect chain           PASS   http:// redirects to https://servix-rouge.vercel.app/
+
+score 93/100  grade A
+
+Authorized use only: audit systems you own or have written permission to test.
