@@ -1,7 +1,14 @@
 # headeraudit
 
+[![CI](https://github.com/Amr-Sherif-11/headeraudit/actions/workflows/ci.yml/badge.svg)](https://github.com/Amr-Sherif-11/headeraudit/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/Amr-Sherif-11/headeraudit)](https://github.com/Amr-Sherif-11/headeraudit/releases)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
+
 Audit the HTTP security headers, cookie flags and TLS setup of a site with one
 request. Scores the result out of 100 and tells you what to fix first.
+
+Design notes, measured results and known limits: [WRITEUP.md](WRITEUP.md).
 
 ## The problem
 
@@ -28,13 +35,17 @@ line per control with the reason.
 | Permissions-Policy | 3 | present |
 | Server header | 3 | does not reveal a version number |
 | X-Powered-By | 3 | not set |
-| Cookie Secure / HttpOnly / SameSite | 5 / 4 / 4 | set on every cookie |
+| Cookie Secure / HttpOnly / SameSite | 5 / 4 / 4 | set on every cookie (only checked when the response sets a cookie) |
 | TLS version | 12 | TLS 1.2 or 1.3 |
 | Certificate | 10 | valid for more than 14 days |
 | Redirect chain | 5 | `http://` redirects to `https://` |
 
-Score is `100 - (failed weights + half of warned weights)`, so a warning costs
-half of a failure. Grades: A 90+, B 75+, C 60+, D 40+, F below 40.
+Fifteen controls, 115 points in total when a cookie is present and 102 when the
+response sets none.
+
+Score is `100 * (1 - lost / total)`, where a failure costs its full weight and a
+warning costs half of it, and `total` is the sum of the weights of the checks
+that actually ran. Grades: A 90+, B 75+, C 60+, D 40+, F below 40.
 
 ## Install
 
@@ -50,16 +61,18 @@ python3 headeraudit.py --help
 
 ```bash
 python3 headeraudit.py https://example.com
-python3 headeraudit.py example.com --verbose      # also print raw headers
+python3 headeraudit.py example.com --verbose       # also print raw headers
 python3 headeraudit.py https://example.com --json  # for a report or a dashboard
 ```
 
 `--timeout` sets the socket timeout (default 10 seconds). Exit code `2` means
-the request itself failed.
+the request itself failed (DNS, connection, or a certificate the client will not
+accept); exit code `0` means the audit ran, whatever the score.
 
 ## Example run
 
-Real output against one of my own projects, a Next.js app on Vercel:
+Real output against one of my own projects, a Next.js app on Vercel, on
+2026-12-28:
 
 ```text
 headeraudit 1.0.0 - https://servix-rouge.vercel.app (HTTP 200)
@@ -77,7 +90,7 @@ Permissions-Policy       PASS   present
 Server header            PASS   Vercel
 X-Powered-By             PASS   not set
 TLS version              PASS   TLSv1.3
-Certificate              PASS   valid for 35 more days
+Certificate              PASS   valid for 32 more days
 Redirect chain           PASS   http:// redirects to https://servix-rouge.vercel.app/
 
 score 93/100  grade A
@@ -89,6 +102,11 @@ That run is also a useful example of the tool doing its job: the grade is high
 but the CSP still allows `unsafe-inline` and `unsafe-eval`, which is exactly the
 kind of thing a report should say out loud instead of hiding behind a good
 score.
+
+The same tool on my portfolio, which is static HTML on GitHub Pages, scores
+53/100 grade D: no CSP, no `X-Content-Type-Options`, no clickjacking protection,
+no `Referrer-Policy`, and `http://` answers 404 instead of redirecting. Both runs
+are recorded in [WRITEUP.md](WRITEUP.md).
 
 ## How it works
 
@@ -107,6 +125,18 @@ presence check). Treat the score as a starting point for review, not a security
 certificate. Some hosts add headers at the CDN edge, so a good result here is
 about what the internet sees, not necessarily about your application code.
 
+Three scoring details worth knowing before you compare two scores:
+
+- The denominator is the total weight of the checks that ran, so a site that
+  sets no cookies is scored out of 102 instead of 115 and each failure costs
+  slightly more.
+- A host that answers `http://` with a 404 instead of a redirect fails the
+  redirect check even when it only ever serves HTTPS. GitHub Pages behaves this
+  way.
+- A certificate the client refuses to verify makes the request fail with exit
+  code 2, so the report never gets to say "expired"; check the certificate
+  separately when a site fails that way.
+
 ## Tests
 
 ```bash
@@ -114,7 +144,9 @@ python3 -m unittest discover -p 'test_*.py'
 ```
 
 12 unit tests cover cookie parsing, header mapping, the scoring maths and the
-header checks. They run offline.
+header checks. They run offline: nothing in the suite touches the network.
+GitHub Actions runs them on Python 3.8 through 3.13 on every push and pull
+request.
 
 ## Authorized use
 
@@ -133,7 +165,7 @@ MIT, see `LICENSE`.
 
 الأداة بتعمل طلب GET واحد، وتقرا اللي رجع، وبتطلع سطر pass/warn/fail لكل بند مع السبب، ودرجة من 100.
 
-**بتفحص إيه:** HTTPS، وHSTS، وCSP، و`X-Content-Type-Options`، والحماية من clickjacking، و`Referrer-Policy`، و`Permissions-Policy`، وهيدر السيرفر و`X-Powered-By`، وأعلام الكوكيز (Secure / HttpOnly / SameSite)، ونسخة TLS، وحالة الشهادة، وتحويل `http` لـ `https`.
+**بتفحص إيه:** HTTPS، وHSTS، وCSP، و`X-Content-Type-Options`، والحماية من clickjacking، و`Referrer-Policy`، و`Permissions-Policy`، وهيدر السيرفر و`X-Powered-By`، وأعلام الكوكيز (Secure / HttpOnly / SameSite)، ونسخة TLS، وحالة الشهادة، وتحويل `http` لـ `https`. خمسة عشر بند، مجموع أوزانهم 115 لما يكون فيه كوكي، و102 لما مفيش.
 
 **التشغيل:**
 
@@ -143,9 +175,11 @@ python3 headeraudit.py example.com --verbose
 python3 headeraudit.py https://example.com --json
 ```
 
-**طريقة الحساب:** الدرجة = 100 ناقص أوزان البنود اللي فشلت، ونص أوزان البنود اللي عندها تحذير. التقديرات: A من 90، B من 75، C من 60، D من 40، وأقل من كده F.
+**طريقة الحساب:** الدرجة = 100 × (1 - المفقود ÷ المجموع). البند الفاشل بيخصم وزنه كامل، والتحذير بيخصم نص الوزن، والمجموع هو أوزان البنود اللي اشتغلت فعلاً. التقديرات: A من 90، B من 75، C من 60، D من 40، وأقل من كده F.
 
 **الحدود:** صفحة واحدة وطلب واحد. مش بتراجع كل المسارات، ومش بتختبر حقن ولا مشاكل تسجيل الدخول، ووجود هيدر مش معناه إن السياسة اللي جواه سليمة (CSP بـ `default-src *` هتعدي اختبار الوجود). اعتبر الدرجة بداية للمراجعة مش شهادة أمان.
+
+وخد بالك من تلات تفاصيل في الحساب: المجموع بيتغير لو الموقع مش بيحط كوكيز، فالخصم بيبقى أكبر شوية. والموقع اللي بيرد على `http://` بـ 404 بدل التحويل بيفشل في بند التحويل حتى لو شغال بـ HTTPS بس (ده اللي بيحصل في GitHub Pages). والشهادة اللي العميل مش بيقبلها بتخلي الطلب نفسه يفشل بكود 2، فالدرجة مش بتطلع أصلاً.
 
 **الاستخدام المصرح:** على أنظمة تملكها أو مصرح لك باختبارها.
 
